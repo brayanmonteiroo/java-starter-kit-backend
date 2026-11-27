@@ -43,9 +43,15 @@ public class UserAdminUseCases {
 
     @Transactional(readOnly = true)
     public PageResult<UserAdminView> list(int page, int size) {
+        return list(page, size, "id", "asc");
+    }
+
+    @Transactional(readOnly = true)
+    public PageResult<UserAdminView> list(int page, int size, String sort, String direction) {
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), 100);
-        var items = users.findAll(safePage, safeSize).stream().map(this::toView).toList();
+        boolean ascending = direction == null || !direction.equalsIgnoreCase("desc");
+        var items = users.findAll(safePage, safeSize, sort, ascending).stream().map(this::toView).toList();
         return new PageResult<>(items, users.count(), safePage, safeSize);
     }
 

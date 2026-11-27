@@ -5,11 +5,13 @@ import com.brayanmonteiro.starter.adapters.out.persistence.repository.UserJpaRep
 import com.brayanmonteiro.starter.domain.identity.User;
 import com.brayanmonteiro.starter.domain.identity.UserRepositoryPort;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
@@ -66,7 +68,31 @@ public class UserRepositoryAdapter implements UserRepositoryPort {
 
     @Override
     public List<User> findAll(int page, int size) {
-        return repo.findAllByOrderByIdAsc(PageRequest.of(page, size)).stream().map(this::toDomain).toList();
+        return findAll(page, size, "id", true);
+    }
+
+    @Override
+    public List<User> findAll(int page, int size, String sortBy, boolean ascending) {
+        String key = sortBy == null ? "id" : sortBy.trim().toLowerCase(Locale.ROOT);
+        var pageableUnsorted = PageRequest.of(Math.max(page, 0), Math.max(size, 1));
+        if ("roles".equals(key)) {
+            var result = ascending
+                    ? repo.findAllOrderByMinRoleIdAsc(pageableUnsorted)
+                    : repo.findAllOrderByMinRoleIdDesc(pageableUnsorted);
+            return result.stream().map(this::toDomain).toList();
+        }
+        String property = switch (key) {
+            case "name" -> "name";
+            case "email" -> "email";
+            default -> "id";
+        };
+        Sort.Direction direction = ascending ? Sort.Direction.ASC : Sort.Direction.DESC;
+        var pageable = PageRequest.of(
+                Math.max(page, 0),
+                Math.max(size, 1),
+                Sort.by(direction, property).and(Sort.by(direction, "id"))
+        );
+        return repo.findAll(pageable).stream().map(this::toDomain).toList();
     }
 
     @Override

@@ -19,6 +19,18 @@ public interface UserJpaRepository extends JpaRepository<UserEntity, Long> {
     Page<UserEntity> findAllByOrderByIdAsc(Pageable pageable);
     List<UserEntity> findByCreatedAtGreaterThanEqualOrderByCreatedAtAsc(Instant from);
 
+    @Query(
+            value = "select u from UserEntity u left join u.roleIds rid group by u order by min(rid) asc, u.id asc",
+            countQuery = "select count(u) from UserEntity u"
+    )
+    Page<UserEntity> findAllOrderByMinRoleIdAsc(Pageable pageable);
+
+    @Query(
+            value = "select u from UserEntity u left join u.roleIds rid group by u order by min(rid) desc, u.id desc",
+            countQuery = "select count(u) from UserEntity u"
+    )
+    Page<UserEntity> findAllOrderByMinRoleIdDesc(Pageable pageable);
+
     @Query("select count(u.id) from UserEntity u where u.id not in :excluded")
     long countExcluding(@Param("excluded") Collection<Long> excluded);
 

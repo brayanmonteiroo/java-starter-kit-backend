@@ -55,8 +55,13 @@ public class AdminControllers {
 
     @GetMapping("/users")
     @PreAuthorize("hasAuthority('users.view')")
-    public Object users(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {
-        return userAdminUseCases.list(page, size);
+    public Object users(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "id") String sort,
+            @RequestParam(defaultValue = "asc") String direction
+    ) {
+        return userAdminUseCases.list(page, size, sort, direction);
     }
 
     @GetMapping("/users/{id}")

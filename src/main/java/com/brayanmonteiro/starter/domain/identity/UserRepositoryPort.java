@@ -13,6 +13,8 @@ public interface UserRepositoryPort {
     boolean existsByEmailAndIdNot(String email, Long id);
     List<User> findAll();
     List<User> findAll(int page, int size);
+    /** Listagem paginada com ordenação server-side ({@code id}, {@code name}, {@code email}, {@code roles}). */
+    List<User> findAll(int page, int size, String sortBy, boolean ascending);
     List<User> findCreatedSince(Instant fromInclusive);
     long count();
     /** Contagem de IDs elegíveis para bulk delete (exclui o conjunto informado). */
