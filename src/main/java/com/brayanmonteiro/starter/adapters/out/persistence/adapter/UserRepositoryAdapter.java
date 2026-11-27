@@ -9,9 +9,11 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -103,6 +105,18 @@ public class UserRepositoryAdapter implements UserRepositoryPort {
     @Override
     public long count() {
         return repo.count();
+    }
+
+    @Override
+    public Map<Long, Long> countUsersByRole() {
+        Map<Long, Long> counts = new HashMap<>();
+        for (Object[] row : repo.countUsersGroupedByRoleId()) {
+            if (row == null || row.length < 2 || row[0] == null || row[1] == null) {
+                continue;
+            }
+            counts.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+        }
+        return counts;
     }
 
     @Override

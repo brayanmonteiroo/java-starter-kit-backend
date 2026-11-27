@@ -1,6 +1,8 @@
 package com.brayanmonteiro.starter.adapters.out.persistence.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.BatchSize;
+
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
@@ -26,6 +28,7 @@ public class UserEntity {
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "user_roles", joinColumns = @JoinColumn(name = "user_id"))
     @Column(name = "role_id")
+    @BatchSize(size = 50)
     private Set<Long> roleIds = new HashSet<>();
 
     public Long getId() { return id; }

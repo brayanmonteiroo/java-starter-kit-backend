@@ -31,6 +31,9 @@ public interface UserJpaRepository extends JpaRepository<UserEntity, Long> {
     )
     Page<UserEntity> findAllOrderByMinRoleIdDesc(Pageable pageable);
 
+    @Query(value = "select role_id, count(*) from user_roles group by role_id", nativeQuery = true)
+    List<Object[]> countUsersGroupedByRoleId();
+
     @Query("select count(u.id) from UserEntity u where u.id not in :excluded")
     long countExcluding(@Param("excluded") Collection<Long> excluded);
 

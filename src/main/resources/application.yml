@@ -11,8 +11,10 @@ spring:
     open-in-view: false
     properties:
       hibernate:
+        default_batch_fetch_size: 50
         jdbc:
           time_zone: UTC
+          batch_size: 50
   flyway:
     enabled: true
   data:

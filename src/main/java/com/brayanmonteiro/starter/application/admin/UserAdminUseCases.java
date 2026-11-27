@@ -3,6 +3,7 @@ package com.brayanmonteiro.starter.application.admin;
 import com.brayanmonteiro.starter.application.shared.AuditContext;
 import com.brayanmonteiro.starter.application.shared.AuditJson;
 import com.brayanmonteiro.starter.application.shared.PageResult;
+import com.brayanmonteiro.starter.domain.access.Role;
 import com.brayanmonteiro.starter.domain.access.RoleRepositoryPort;
 import com.brayanmonteiro.starter.domain.identity.PasswordHasherPort;
 import com.brayanmonteiro.starter.domain.identity.User;
@@ -18,7 +19,9 @@ import com.brayanmonteiro.starter.domain.shared.NotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -51,7 +54,11 @@ public class UserAdminUseCases {
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), 100);
         boolean ascending = direction == null || !direction.equalsIgnoreCase("desc");
-        var items = users.findAll(safePage, safeSize, sort, ascending).stream().map(this::toView).toList();
+        var pageUsers = users.findAll(safePage, safeSize, sort, ascending);
+        Map<Long, String> roleNamesById = roleNamesById(pageUsers.stream()
+                .flatMap(u -> u.getRoleIds().stream())
+                .collect(Collectors.toCollection(LinkedHashSet::new)));
+        var items = pageUsers.stream().map(u -> toView(u, roleNamesById)).toList();
         return new PageResult<>(items, users.count(), safePage, safeSize);
     }
 
@@ -120,9 +127,32 @@ public class UserAdminUseCases {
     }
 
     private UserAdminView toView(User user) {
-        var roleNames = roles.findByIds(user.getRoleIds()).stream()
-                .map(r -> r.getName())
+        return toView(user, roleNamesById(user.getRoleIds()));
+    }
+
+    private UserAdminView toView(User user, Map<Long, String> roleNamesById) {
+        var roleNames = user.getRoleIds().stream()
+                .map(roleNamesById::get)
+                .filter(name -> name != null && !name.isBlank())
                 .collect(Collectors.toCollection(LinkedHashSet::new));
-        return new UserAdminView(user.getId(), user.getName(), user.getEmail(), roleNames, user.getCreatedAt(), user.getUpdatedAt());
+        return new UserAdminView(
+                user.getId(),
+                user.getName(),
+                user.getEmail(),
+                roleNames,
+                user.getCreatedAt(),
+                user.getUpdatedAt()
+        );
+    }
+
+    private Map<Long, String> roleNamesById(Set<Long> roleIds) {
+        if (roleIds == null || roleIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> map = new LinkedHashMap<>();
+        for (Role role : roles.findByIds(roleIds)) {
+            map.put(role.getId(), role.getName());
+        }
+        return map;
     }
 }

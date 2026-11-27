@@ -2,6 +2,7 @@ package com.brayanmonteiro.starter.application.admin;
 
 import com.brayanmonteiro.starter.application.shared.AuditContext;
 import com.brayanmonteiro.starter.application.shared.AuditJson;
+import com.brayanmonteiro.starter.domain.access.Permission;
 import com.brayanmonteiro.starter.domain.access.PermissionNames;
 import com.brayanmonteiro.starter.domain.access.PermissionRepositoryPort;
 import com.brayanmonteiro.starter.domain.access.Role;
@@ -16,7 +17,7 @@ import com.brayanmonteiro.starter.domain.shared.NotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -44,14 +45,22 @@ public class RoleAdminUseCases {
 
     @Transactional(readOnly = true)
     public List<RoleAdminView> list() {
-        Map<Long, Long> userCounts = countUsersByRole();
-        return roles.findAll().stream().map(role -> toView(role, userCounts)).toList();
+        Map<Long, Long> userCounts = users.countUsersByRole();
+        List<Role> allRoles = roles.findAll();
+        Map<Long, String> permissionNames = permissionNamesById(allRoles.stream()
+                .flatMap(r -> r.getPermissionIds().stream())
+                .collect(Collectors.toCollection(LinkedHashSet::new)));
+        return allRoles.stream().map(role -> toView(role, userCounts, permissionNames)).toList();
     }
 
     @Transactional(readOnly = true)
     public RoleAdminView get(Long id) {
         var role = roles.findById(id).orElseThrow(() -> new NotFoundException("Role não encontrada"));
-        return toView(role, countUsersByRole());
+        return toView(
+                role,
+                users.countUsersByRole(),
+                permissionNamesById(role.getPermissionIds())
+        );
     }
 
     @Transactional(readOnly = true)
@@ -73,7 +82,11 @@ public class RoleAdminUseCases {
         role.syncPermissions(permissionIds == null ? Set.of() : permissionIds);
         role = roles.save(role);
         auditService.record(ctx, "created", "Role", role.getId(), null, AuditJson.of("name", role.getName()));
-        return toView(role, countUsersByRole());
+        return toView(
+                role,
+                users.countUsersByRole(),
+                permissionNamesById(role.getPermissionIds())
+        );
     }
 
     @Transactional
@@ -91,7 +104,11 @@ public class RoleAdminUseCases {
         role = roles.save(role);
         auditService.record(ctx, "updated", "Role", role.getId(), old, AuditJson.of("name", role.getName()));
         eventStream.publish(new RoleUpdatedEvent(role.getId(), role.getName(), ctx.actorEmail(), now));
-        return toView(role, countUsersByRole());
+        return toView(
+                role,
+                users.countUsersByRole(),
+                permissionNamesById(role.getPermissionIds())
+        );
     }
 
     @Transactional
@@ -114,21 +131,23 @@ public class RoleAdminUseCases {
         }
     }
 
-    private Map<Long, Long> countUsersByRole() {
-        Map<Long, Long> counts = new HashMap<>();
-        for (var user : users.findAll()) {
-            for (Long roleId : user.getRoleIds()) {
-                counts.merge(roleId, 1L, Long::sum);
-            }
-        }
-        return counts;
-    }
-
-    private RoleAdminView toView(Role role, Map<Long, Long> userCounts) {
-        var names = permissions.findByIds(role.getPermissionIds()).stream()
-                .map(p -> p.getName())
+    private RoleAdminView toView(Role role, Map<Long, Long> userCounts, Map<Long, String> permissionNames) {
+        var names = role.getPermissionIds().stream()
+                .map(permissionNames::get)
+                .filter(name -> name != null && !name.isBlank())
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         long userCount = userCounts.getOrDefault(role.getId(), 0L);
         return new RoleAdminView(role.getId(), role.getName(), names, userCount, role.getCreatedAt(), role.getUpdatedAt());
+    }
+
+    private Map<Long, String> permissionNamesById(Set<Long> permissionIds) {
+        if (permissionIds == null || permissionIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> map = new LinkedHashMap<>();
+        for (Permission permission : permissions.findByIds(permissionIds)) {
+            map.put(permission.getId(), permission.getName());
+        }
+        return map;
     }
 }
