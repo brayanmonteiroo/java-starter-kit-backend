@@ -4,8 +4,11 @@ import com.brayanmonteiro.starter.adapters.out.persistence.entity.UserEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -13,6 +16,19 @@ public interface UserJpaRepository extends JpaRepository<UserEntity, Long> {
     Optional<UserEntity> findByEmailIgnoreCase(String email);
     boolean existsByEmailIgnoreCase(String email);
     boolean existsByEmailIgnoreCaseAndIdNot(String email, Long id);
-    Page<UserEntity> findAllByOrderByCreatedAtDesc(Pageable pageable);
+    Page<UserEntity> findAllByOrderByIdAsc(Pageable pageable);
     List<UserEntity> findByCreatedAtGreaterThanEqualOrderByCreatedAtAsc(Instant from);
+
+    @Query("select count(u.id) from UserEntity u where u.id not in :excluded")
+    long countExcluding(@Param("excluded") Collection<Long> excluded);
+
+    @Query("select u.id from UserEntity u where u.id > :afterId order by u.id asc")
+    List<Long> findIdsAfter(@Param("afterId") long afterId, Pageable pageable);
+
+    @Query("select u.id from UserEntity u where u.id > :afterId and u.id not in :excluded order by u.id asc")
+    List<Long> findIdsAfterExcluding(
+            @Param("afterId") long afterId,
+            @Param("excluded") Collection<Long> excluded,
+            Pageable pageable
+    );
 }

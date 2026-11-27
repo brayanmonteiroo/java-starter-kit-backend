@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Seed sob demanda — estilo `php artisan db:seed` (sem rebuild).
+# Uso:
+#   ./bin/seed              # alvo = app.seed.demo-users (padrão 3000)
+#   ./bin/seed 5000         # garante pelo menos 5000 usuários no total
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck disable=SC1091
+[[ -f "$ROOT/.env" ]] && set -a && source "$ROOT/.env" && set +a
+
+API_URL="${API_URL:-http://localhost:8098}"
+EMAIL="${SEED_ADMIN_EMAIL:-admin@java-starter.test}"
+PASS="${SEED_ADMIN_PASSWORD:-password}"
+TARGET="${1:-}"
+
+if ! command -v curl >/dev/null 2>&1; then
+  echo "curl é necessário" >&2
+  exit 1
+fi
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "python3 é necessário para parsear JSON" >&2
+  exit 1
+fi
+
+echo "→ Login em $API_URL como $EMAIL"
+LOGIN_JSON=$(curl -sf "$API_URL/api/login" \
+  -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$EMAIL\",\"password\":\"$PASS\"}") || {
+  echo "Falha no login (API no ar? compose up?)" >&2
+  exit 1
+}
+
+TOKEN=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])' <<<"$LOGIN_JSON")
+
+if [[ -n "$TARGET" ]]; then
+  BODY="{\"target\": $TARGET}"
+else
+  BODY="{}"
+fi
+
+echo "→ POST /api/admin/seed/demo-users $BODY"
+RESULT=$(curl -sf "$API_URL/api/admin/seed/demo-users" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d "$BODY")
+
+printf '%s\n' "$RESULT" | python3 -c "import json,sys; r=json.load(sys.stdin); print('✓ Seed ok — criados:', r['created'], '| total:', r['totalUsers'], '| alvo:', r['target'])"

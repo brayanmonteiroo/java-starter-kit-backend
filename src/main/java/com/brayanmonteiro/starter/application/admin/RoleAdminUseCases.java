@@ -7,6 +7,8 @@ import com.brayanmonteiro.starter.domain.access.PermissionRepositoryPort;
 import com.brayanmonteiro.starter.domain.access.Role;
 import com.brayanmonteiro.starter.domain.access.RoleRepositoryPort;
 import com.brayanmonteiro.starter.domain.identity.UserRepositoryPort;
+import com.brayanmonteiro.starter.domain.notification.DomainEventStreamPort;
+import com.brayanmonteiro.starter.domain.notification.events.RoleUpdatedEvent;
 import com.brayanmonteiro.starter.domain.shared.ClockPort;
 import com.brayanmonteiro.starter.domain.shared.ConflictException;
 import com.brayanmonteiro.starter.domain.shared.DomainException;
@@ -28,14 +30,16 @@ public class RoleAdminUseCases {
     private final UserRepositoryPort users;
     private final ClockPort clock;
     private final AuditService auditService;
+    private final DomainEventStreamPort eventStream;
 
     public RoleAdminUseCases(RoleRepositoryPort roles, PermissionRepositoryPort permissions, UserRepositoryPort users,
-                             ClockPort clock, AuditService auditService) {
+                             ClockPort clock, AuditService auditService, DomainEventStreamPort eventStream) {
         this.roles = roles;
         this.permissions = permissions;
         this.users = users;
         this.clock = clock;
         this.auditService = auditService;
+        this.eventStream = eventStream;
     }
 
     @Transactional(readOnly = true)
@@ -82,9 +86,11 @@ public class RoleAdminUseCases {
         String old = AuditJson.of("name", role.getName());
         role.rename(name);
         role.syncPermissions(permissionIds == null ? Set.of() : permissionIds);
-        role.touch(clock.now());
+        var now = clock.now();
+        role.touch(now);
         role = roles.save(role);
         auditService.record(ctx, "updated", "Role", role.getId(), old, AuditJson.of("name", role.getName()));
+        eventStream.publish(new RoleUpdatedEvent(role.getId(), role.getName(), ctx.actorEmail(), now));
         return toView(role, countUsersByRole());
     }
 

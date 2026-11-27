@@ -3,6 +3,7 @@ package com.brayanmonteiro.starter.domain.identity;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public interface UserRepositoryPort {
     User save(User user);
@@ -14,5 +15,9 @@ public interface UserRepositoryPort {
     List<User> findAll(int page, int size);
     List<User> findCreatedSince(Instant fromInclusive);
     long count();
+    /** Contagem de IDs elegíveis para bulk delete (exclui o conjunto informado). */
+    long countEligibleForBulkDelete(Set<Long> excludedIds);
+    /** Keyset: próximos IDs após {@code afterId}, ordenados, sem carregar entidade. */
+    List<Long> findIdsForBulkDelete(long afterId, int limit, Set<Long> excludedIds);
     void deleteById(Long id);
 }

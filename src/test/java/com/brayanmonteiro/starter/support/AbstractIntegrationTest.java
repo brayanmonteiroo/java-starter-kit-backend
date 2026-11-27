@@ -14,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.KafkaContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.RabbitMQContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -23,7 +24,7 @@ import java.util.Map;
 
 /**
  * Base de integração com containers singleton (não usa {@code @Container}
- * para não derrubar Postgres/Redis/Rabbit entre classes de teste).
+ * para não derrubar Postgres/Redis/Rabbit/Kafka entre classes de teste).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureTestRestTemplate
@@ -32,6 +33,7 @@ public abstract class AbstractIntegrationTest {
     static final PostgreSQLContainer<?> POSTGRES;
     static final RabbitMQContainer RABBIT;
     static final GenericContainer<?> REDIS;
+    static final KafkaContainer KAFKA;
 
     static {
         assumeDockerAvailable();
@@ -41,9 +43,11 @@ public abstract class AbstractIntegrationTest {
                 .withPassword("secret");
         RABBIT = new RabbitMQContainer("rabbitmq:4-management-alpine");
         REDIS = new GenericContainer<>(DockerImageName.parse("redis:8-alpine")).withExposedPorts(6379);
+        KAFKA = new KafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:7.6.1"));
         POSTGRES.start();
         RABBIT.start();
         REDIS.start();
+        KAFKA.start();
     }
 
     private static void assumeDockerAvailable() {
@@ -65,10 +69,12 @@ public abstract class AbstractIntegrationTest {
         registry.add("spring.rabbitmq.password", RABBIT::getAdminPassword);
         registry.add("spring.data.redis.host", REDIS::getHost);
         registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
+        registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
         registry.add("app.jwt.secret", () -> "test-secret-key-with-at-least-thirty-two-characters");
         registry.add("app.seed.enabled", () -> "true");
         registry.add("app.seed.admin-email", () -> "admin@java-starter.test");
         registry.add("app.seed.admin-password", () -> "password");
+        registry.add("app.seed.demo-users", () -> "5");
         registry.add("app.frontend-url", () -> "http://localhost:4200");
         registry.add("app.cors-origins", () -> "http://localhost:4200");
         registry.add("spring.mail.host", () -> "localhost");

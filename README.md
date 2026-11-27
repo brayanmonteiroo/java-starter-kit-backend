@@ -29,21 +29,27 @@ Debug JVM (JDWP): `localhost:8000`
 
 ## Primeiro acesso (seed)
 
-Na subida da API, se `SEED_ENABLED=true`, o bootstrap cria o admin (se ainda não existir).
+Na subida da API, se `SEED_ENABLED=true`, o bootstrap cria admin + usuários demo até `SEED_DEMO_USERS`.
 
 | Campo | Valor padrão |
 |-------|----------------|
 | E-mail | `admin@java-starter.test` |
 | Senha | `password` |
 | Nome | `Admin` |
+| Demos | `3000` (`SEED_DEMO_USERS`) |
 
-Onde configurar / ver a origem:
+### Re-seed sem rebuild (estilo Artisan)
 
-- `.env.example` → `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_ADMIN_NAME`, `SEED_ENABLED`
-- `src/main/resources/application.yml` → bloco `app.seed`
-- Código: `bootstrap/DataSeeder.java`
+Com a API já no ar:
 
-Use essas credenciais no login do frontend ou no Swagger (`POST /api/login`).
+```bash
+./bin/seed          # até o alvo configurado (ex.: 3000)
+./bin/seed 5000     # garante pelo menos 5000 usuários no total
+```
+
+Equivalente HTTP: `POST /api/admin/seed/demo-users` com Bearer do admin e body opcional `{"target":3000}`.
+
+Onde configurar: `.env.example` / `app.seed` / `application/admin/SeedService.java`.
 
 ---
 
@@ -113,13 +119,24 @@ Depois:
 2. Ou explore a API → Swagger
 3. Teste e-mail → Mailpit
 4. Inspecione fila → RabbitMQ UI
+5. Inspecione tópicos → Kafka UI (`http://localhost:8082`)
+
+---
+
+## Mensageria
+
+| Tecnologia | Papel |
+|---|---|
+| **RabbitMQ** | Jobs assíncronos: e-mail (`starter.mail`) e exclusão em massa de usuários (`starter.users.bulk-delete`) |
+| **Kafka** | Stream de eventos de domínio (`starter.domain.events`): activity feed + métricas Redis |
+| **Postgres `audits`** | Auditoria síncrona (não substituída pelo Kafka) |
 
 ---
 
 ## Stack
 
 - Spring Boot 4.1.2 · Java 25 LTS · Spring Security 7 · JPA/Hibernate 7
-- PostgreSQL + Flyway · Redis · RabbitMQ · Mailpit
+- PostgreSQL + Flyway · Redis · RabbitMQ · Kafka (KRaft) · Mailpit
 - springdoc OpenAPI · Testcontainers
 
 Docker alinhado ao [guia oficial Java](https://docs.docker.com/guides/java/) (multi-stage, `jarmode=tools`, stage `development` + JDWP).
@@ -131,7 +148,7 @@ Docker alinhado ao [guia oficial Java](https://docs.docker.com/guides/java/) (mu
 ```
 domain/          # regras e ports (sem Spring/JPA)
 application/     # use cases
-adapters.in/     # REST + consumers Rabbit
+adapters.in/     # REST + consumers Rabbit/Kafka
 adapters.out/    # JPA, mail, messaging, security
 bootstrap/       # seed do admin
 ```

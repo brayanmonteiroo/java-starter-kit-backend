@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Component
 public class UserRepositoryAdapter implements UserRepositoryPort {
@@ -65,7 +66,7 @@ public class UserRepositoryAdapter implements UserRepositoryPort {
 
     @Override
     public List<User> findAll(int page, int size) {
-        return repo.findAllByOrderByCreatedAtDesc(PageRequest.of(page, size)).stream().map(this::toDomain).toList();
+        return repo.findAllByOrderByIdAsc(PageRequest.of(page, size)).stream().map(this::toDomain).toList();
     }
 
     @Override
@@ -76,6 +77,23 @@ public class UserRepositoryAdapter implements UserRepositoryPort {
     @Override
     public long count() {
         return repo.count();
+    }
+
+    @Override
+    public long countEligibleForBulkDelete(Set<Long> excludedIds) {
+        if (excludedIds == null || excludedIds.isEmpty()) {
+            return repo.count();
+        }
+        return repo.countExcluding(excludedIds);
+    }
+
+    @Override
+    public List<Long> findIdsForBulkDelete(long afterId, int limit, Set<Long> excludedIds) {
+        var page = PageRequest.of(0, Math.max(1, limit));
+        if (excludedIds == null || excludedIds.isEmpty()) {
+            return repo.findIdsAfter(afterId, page);
+        }
+        return repo.findIdsAfterExcluding(afterId, excludedIds, page);
     }
 
     @Override

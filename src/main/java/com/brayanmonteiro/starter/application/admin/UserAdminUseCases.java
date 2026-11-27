@@ -7,6 +7,10 @@ import com.brayanmonteiro.starter.domain.access.RoleRepositoryPort;
 import com.brayanmonteiro.starter.domain.identity.PasswordHasherPort;
 import com.brayanmonteiro.starter.domain.identity.User;
 import com.brayanmonteiro.starter.domain.identity.UserRepositoryPort;
+import com.brayanmonteiro.starter.domain.notification.DomainEventStreamPort;
+import com.brayanmonteiro.starter.domain.notification.events.UserCreatedEvent;
+import com.brayanmonteiro.starter.domain.notification.events.UserDeletedEvent;
+import com.brayanmonteiro.starter.domain.notification.events.UserUpdatedEvent;
 import com.brayanmonteiro.starter.domain.shared.ClockPort;
 import com.brayanmonteiro.starter.domain.shared.ConflictException;
 import com.brayanmonteiro.starter.domain.shared.DomainException;
@@ -15,7 +19,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -26,14 +29,16 @@ public class UserAdminUseCases {
     private final PasswordHasherPort passwordHasher;
     private final ClockPort clock;
     private final AuditService auditService;
+    private final DomainEventStreamPort eventStream;
 
     public UserAdminUseCases(UserRepositoryPort users, RoleRepositoryPort roles, PasswordHasherPort passwordHasher,
-                             ClockPort clock, AuditService auditService) {
+                             ClockPort clock, AuditService auditService, DomainEventStreamPort eventStream) {
         this.users = users;
         this.roles = roles;
         this.passwordHasher = passwordHasher;
         this.clock = clock;
         this.auditService = auditService;
+        this.eventStream = eventStream;
     }
 
     @Transactional(readOnly = true)
@@ -61,6 +66,8 @@ public class UserAdminUseCases {
         user = users.save(user);
         auditService.record(ctx, "created", "User", user.getId(), null,
                 AuditJson.of("email", user.getEmail(), "name", user.getName()));
+        eventStream.publish(new UserCreatedEvent(
+                user.getId(), user.getName(), user.getEmail(), ctx.actorEmail(), now));
         return toView(user);
     }
 
@@ -78,10 +85,13 @@ public class UserAdminUseCases {
             user.changePasswordHash(passwordHasher.hash(password));
         }
         user.syncRoles(roleIds == null ? Set.of() : roleIds);
-        user.touch(clock.now());
+        var now = clock.now();
+        user.touch(now);
         user = users.save(user);
         auditService.record(ctx, "updated", "User", user.getId(), old,
                 AuditJson.of("email", user.getEmail(), "name", user.getName()));
+        eventStream.publish(new UserUpdatedEvent(
+                user.getId(), user.getName(), user.getEmail(), ctx.actorEmail(), now));
         return toView(user);
     }
 
@@ -90,6 +100,7 @@ public class UserAdminUseCases {
         var user = users.findById(id).orElseThrow(() -> new NotFoundException("Usuário não encontrado"));
         users.deleteById(id);
         auditService.record(ctx, "deleted", "User", id, AuditJson.of("email", user.getEmail()), null);
+        eventStream.publish(new UserDeletedEvent(id, user.getEmail(), ctx.actorEmail(), clock.now()));
     }
 
     private void validateRoles(Set<Long> roleIds) {

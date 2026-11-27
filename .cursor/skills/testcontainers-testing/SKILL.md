@@ -1,6 +1,6 @@
 ---
 name: testcontainers-testing
-description: Testes de integração com Testcontainers (Postgres/Rabbit/Redis).
+description: Testes de integração com Testcontainers (Postgres/Rabbit/Redis/Kafka).
 ---
 
 # testcontainers-testing

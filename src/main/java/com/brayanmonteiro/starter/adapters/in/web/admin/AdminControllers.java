@@ -2,15 +2,22 @@ package com.brayanmonteiro.starter.adapters.in.web.admin;
 
 import com.brayanmonteiro.starter.adapters.in.web.dto.AdminDtos;
 import com.brayanmonteiro.starter.adapters.in.web.shared.SecuritySupport;
+import com.brayanmonteiro.starter.application.admin.ActivityFeedUseCases;
 import com.brayanmonteiro.starter.application.admin.AuditAdminUseCases;
+import com.brayanmonteiro.starter.application.admin.BulkJobQueryUseCase;
 import com.brayanmonteiro.starter.application.admin.DashboardUseCase;
+import com.brayanmonteiro.starter.application.admin.EnqueueBulkUserDeleteUseCase;
 import com.brayanmonteiro.starter.application.admin.RoleAdminUseCases;
+import com.brayanmonteiro.starter.application.admin.SeedService;
 import com.brayanmonteiro.starter.application.admin.UserAdminUseCases;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin")
@@ -19,13 +26,25 @@ public class AdminControllers {
     private final UserAdminUseCases userAdminUseCases;
     private final RoleAdminUseCases roleAdminUseCases;
     private final AuditAdminUseCases auditAdminUseCases;
+    private final ActivityFeedUseCases activityFeedUseCases;
+    private final EnqueueBulkUserDeleteUseCase enqueueBulkUserDeleteUseCase;
+    private final BulkJobQueryUseCase bulkJobQueryUseCase;
+    private final SeedService seedService;
 
     public AdminControllers(DashboardUseCase dashboardUseCase, UserAdminUseCases userAdminUseCases,
-                            RoleAdminUseCases roleAdminUseCases, AuditAdminUseCases auditAdminUseCases) {
+                            RoleAdminUseCases roleAdminUseCases, AuditAdminUseCases auditAdminUseCases,
+                            ActivityFeedUseCases activityFeedUseCases,
+                            EnqueueBulkUserDeleteUseCase enqueueBulkUserDeleteUseCase,
+                            BulkJobQueryUseCase bulkJobQueryUseCase,
+                            SeedService seedService) {
         this.dashboardUseCase = dashboardUseCase;
         this.userAdminUseCases = userAdminUseCases;
         this.roleAdminUseCases = roleAdminUseCases;
         this.auditAdminUseCases = auditAdminUseCases;
+        this.activityFeedUseCases = activityFeedUseCases;
+        this.enqueueBulkUserDeleteUseCase = enqueueBulkUserDeleteUseCase;
+        this.bulkJobQueryUseCase = bulkJobQueryUseCase;
+        this.seedService = seedService;
     }
 
     @GetMapping("/dashboard/stats")
@@ -66,6 +85,40 @@ public class AdminControllers {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteUser(@PathVariable Long id, HttpServletRequest http) {
         userAdminUseCases.delete(id, SecuritySupport.auditContext(http));
+    }
+
+    @PostMapping("/users/bulk-delete")
+    @PreAuthorize("hasAuthority('users.delete')")
+    public ResponseEntity<Map<String, Long>> bulkDeleteUsers(
+            @Valid @RequestBody AdminDtos.BulkDeleteUsersRequest request,
+            HttpServletRequest http
+    ) {
+        boolean selectAll = Boolean.TRUE.equals(request.selectAll());
+        Long jobId = enqueueBulkUserDeleteUseCase.execute(
+                request.userIds(),
+                selectAll,
+                request.excludeIds(),
+                SecuritySupport.auditContext(http)
+        );
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of("jobId", jobId));
+    }
+
+    @GetMapping("/jobs/{id}")
+    @PreAuthorize("hasAuthority('users.delete') or hasAuthority('users.view')")
+    public Object job(@PathVariable Long id) {
+        return bulkJobQueryUseCase.get(id);
+    }
+
+    @GetMapping("/activity-feed")
+    @PreAuthorize("hasAuthority('audit.view')")
+    public Object activityFeed(@RequestParam(defaultValue = "20") int limit) {
+        return activityFeedUseCases.list(limit);
+    }
+
+    @PostMapping("/activity-feed/read-all")
+    @PreAuthorize("hasAuthority('audit.view')")
+    public Map<String, Integer> markActivityFeedRead() {
+        return Map.of("updated", activityFeedUseCases.markAllRead());
     }
 
     @GetMapping("/roles")
@@ -116,5 +169,23 @@ public class AdminControllers {
     @PreAuthorize("hasAuthority('audit.view')")
     public Object audit(@PathVariable Long id) {
         return auditAdminUseCases.get(id);
+    }
+
+    /**
+     * Re-seed de usuários demo sem rebuild (estilo {@code artisan db:seed}).
+     * Body opcional: {@code {"target": 3000}} — total desejado de usuários.
+     */
+    @PostMapping("/seed/demo-users")
+    @PreAuthorize("hasAuthority('users.create')")
+    public Map<String, Object> seedDemoUsers(@RequestBody(required = false) AdminDtos.SeedDemoUsersRequest request) {
+        int target = request != null && request.target() != null
+                ? request.target()
+                : seedService.defaultDemoUserTarget();
+        var result = seedService.seedDemoUsers(target);
+        return Map.of(
+                "created", result.created(),
+                "totalUsers", result.totalUsers(),
+                "target", result.target()
+        );
     }
 }

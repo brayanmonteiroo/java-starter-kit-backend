@@ -24,6 +24,22 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:guest}
     password: ${RABBITMQ_PASSWORD:guest}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+    consumer:
+      group-id: starter-default
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "*"
+        spring.json.value.default.type: com.brayanmonteiro.starter.adapters.out.messaging.kafka.DomainEventMessage
+        spring.json.use.type.headers: false
   mail:
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:1025}
@@ -62,6 +78,13 @@ app:
     admin-email: ${SEED_ADMIN_EMAIL:admin@java-starter.test}
     admin-password: ${SEED_ADMIN_PASSWORD:password}
     admin-name: ${SEED_ADMIN_NAME:Admin}
+    demo-users: ${SEED_DEMO_USERS:3000}
+  kafka:
+    domain-events-partitions: 1
+  bulk:
+    chunk-size: ${BULK_CHUNK_SIZE:50}
+    max-ids: ${BULK_MAX_IDS:50000}
+    max-exclude-ids: ${BULK_MAX_EXCLUDE_IDS:1000}
 
 springdoc:
   api-docs:
